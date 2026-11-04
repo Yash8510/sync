@@ -17,7 +17,9 @@ speech:
   sample_rate: 16000          # Required 16 kHz sampling rate for Silero VAD & Whisper
   chunk_size: 1024            # Buffer frame size (1024 samples = 64 ms per frame)
   buffer_seconds: 5           # History length (seconds) preserved in ring buffer for visualizer
-  silence_threshold: 1.5      # Silence duration (seconds) required to finalize speech turn
+  silence_threshold: 1.3          # Silence (seconds) that closes an individual speech segment
+  continuation_grace_period: 2.0  # Window (seconds) the turn stays open for a follow-up segment
+  vad_preroll_seconds: 0.3        # Audio (seconds) kept before speech onset to avoid clipping
 
   # --- Speech-to-Text (STT) Model Zoo ---
   # Specify standard Hugging Face model identifiers or local folder paths.

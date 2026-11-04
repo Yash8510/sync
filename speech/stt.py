@@ -1,5 +1,6 @@
 """Speech-to-Text managing engine"""
 
+import asyncio
 import logging
 
 import pandas as pd
@@ -61,17 +62,17 @@ class STTEngine:
 
     def transcribe(self, audio: np.ndarray):
         """Transcribe audio to text.
-        
+
         Args:
             audio: audio array, mono
-        
+
         Returns:
             Transcribed text, segments, info
         """
         if self.model is None:
             logger.error("Faster whisper model not loaded")
             return "", None, None
-        
+
         segments, info = None, None
         try:
             segments, info = self.model.transcribe(audio=audio, vad_filter=True)
@@ -80,3 +81,32 @@ class STTEngine:
         except Exception as e:
             logger.exception("STT Transcription error: %s", e)
             return "", None, None
+
+    async def transcribe_async(self, audio: np.ndarray) -> str:
+        """Transcribe audio to text without blocking the asyncio event loop.
+
+        Faster-Whisper inference (GPU/CPU) is offloaded to a worker thread via
+        ``asyncio.to_thread``. Note that ``WhisperModel.transcribe`` returns a
+        lazy generator; it is iterated *inside* the worker thread so the actual
+        decoding work is what gets offloaded (iterating outside would defeat the
+        purpose and stall the loop).
+
+        Args:
+            audio: Mono float32 audio samples at the engine's sample rate.
+
+        Returns:
+            The transcribed text with normalized whitespace (empty on failure).
+        """
+        if self.model is None:
+            logger.error("Faster whisper model not loaded")
+            return ""
+
+        def _run() -> str:
+            segments, _info = self.model.transcribe(audio=audio, vad_filter=True)
+            return " ".join(segment.text.strip() for segment in segments).strip()
+
+        try:
+            return await asyncio.to_thread(_run)
+        except Exception as e:
+            logger.exception("Async STT transcription error: %s", e)
+            return ""

@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
         self.visualizer_timer.timeout.connect(self._update_waveform)
         self.visualizer_timer.start()  # Run continuously to keep the visualizer breathing while quiet
 
+        self._base_title = title
         self.setWindowTitle(title)  # window title
         self.resize(900, 600)
         self.setMinimumSize(800, 550)  # min size to set window
@@ -141,9 +142,34 @@ class MainWindow(QMainWindow):
         """Signal routing logic updating UI widgets on incoming backend activity"""
         logger.debug("MainWindow received signal event: %s", name)
 
-        if name == "audio.listening_stopped":
+        if name == "audio.listening_started":
+            self.setWindowTitle(f"{self._base_title}  —  Listening")
+
+        elif name == "audio.speech_started":
+            # User began speaking; reflect an active state in the title bar.
+            self.setWindowTitle(f"{self._base_title}  —  Listening ●")
+
+        elif name == "audio.speech_segment_ready":
+            samples = int(payload.get("samples", 0))
+            logger.debug("Speech segment ready: %d samples", samples)
+            self.setWindowTitle(f"{self._base_title}  —  Transcribing…")
+
+        elif name == "stt.segment_transcribed":
+            text = str(payload.get("text", "")).strip()
+            if text:
+                logger.info("Transcript segment: %s", text)
+
+        elif name == "audio.turn_completed":
+            text = str(payload.get("text", "")).strip()
+            logger.info("Turn completed: %s", text)
+            if text:
+                preview = text if len(text) <= 60 else text[:57] + "…"
+                self.setWindowTitle(f"{self._base_title}  —  “{preview}”")
+
+        elif name == "audio.listening_stopped":
             # reset orb level when listening stops
             self.orb.set_audio_level(0.0)
+            self.setWindowTitle(self._base_title)
 
     # clearing up
     def closeEvent(self, event):
