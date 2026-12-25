@@ -27,23 +27,34 @@ class SafetyBridge(QObject):
 
 
 async def run_pipeline(pipeline: AudioSpeechPipeline) -> None:
-    """Async worker thread running mic/VAD pipeline listener"""
+    """Async worker entry point: run the concurrent streaming voice pipeline.
+
+    Spawns the continuous VAD and STT worker loops as independent tasks and
+    consumes finalized conversation turns. On shutdown, the worker tasks are
+    cancelled and the microphone stream is stopped cleanly.
+    """
+    await pipeline.start()
+
+    workers = [
+        asyncio.create_task(pipeline.vad_worker_loop(), name="vad-worker"),
+        asyncio.create_task(pipeline.stt_worker_loop(), name="stt-worker"),
+    ]
+
     try:
-        await pipeline.start_listening()
-        # Run loop infinitely to handle incoming request
-        while True:
-            if pipeline._is_running:
-                text = await pipeline.get_user_utterance()  # get user text
-                if text and text.strip():
-                    await pipeline.process_utterance(text)  # process user command
-            else:
-                await asyncio.sleep(0.5)
+        # Turn consumer loop: aggregate multi-segment turns and dispatch them.
+        while pipeline._is_running:
+            turn = await pipeline.get_next_complete_turn()
+            if turn and turn.strip():
+                await pipeline.process_utterance(turn)
     except asyncio.CancelledError:
         logger.info("Background voice pipeline task cancelled")
-        if pipeline._is_running:
-            await pipeline.stop_listening()
     except Exception as e:
         logger.exception("Error in background voice pipeline: %s", e)
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+        await pipeline.stop_listening()
 
 
 def start_async_loop(loop: asyncio.AbstractEventLoop, pipeline: AudioSpeechPipeline):

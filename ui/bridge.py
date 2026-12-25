@@ -25,7 +25,11 @@ class PyQtEventBridge(QObject):
     def _subscribe_all(self) -> None:
         core_events = [
             "audio.listening_started",
-            "audio.listening_stopped"
+            "audio.listening_stopped",
+            "audio.speech_started",
+            "audio.speech_segment_ready",
+            "stt.segment_transcribed",
+            "audio.turn_completed",
         ]
 
         for ev in core_events:
